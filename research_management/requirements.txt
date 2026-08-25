@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic-settings
+email-validator
+pymysql
+pwdlib[argon2]
+python-jose[cryptography]
