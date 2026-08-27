@@ -1,32 +1,92 @@
-from sqlalchemy import (Column,Integer,String,Boolean,DateTime,Enum)
-from sqlalchemy.orm import relationship
 from datetime import datetime
+from enum import Enum
 
-from app.db.database import Base
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field
+)
 
 
-class User(Base):
-    __tablename__ = "users"
+class UserRole(str, Enum):
+    USER = "USER"
+    ADMIN = "ADMIN"
 
-    id = Column(Integer, primary_key=True, index=True)
 
-    email = Column(String(255),unique=True,nullable=False)
+# =========================
+# REGISTER
+# =========================
 
-    password_hash = Column(String(255),nullable=False)
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: str = Field(
+        min_length=6,
+        max_length=100
+    )
+    full_name: str = Field(
+        min_length=2,
+        max_length=255
+    )
 
-    full_name = Column(String(255),nullable=False)
 
-    role = Column(Enum("USER", "ADMIN", name="user_role"),default="USER",nullable=False)
+# =========================
+# UPDATE USER
+# =========================
 
-    is_active = Column(Boolean,default=True,nullable=False)
+class UserUpdate(BaseModel):
+    email: EmailStr | None = None
 
-    created_at = Column(DateTime,default=datetime.now,nullable=False)
+    full_name: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=255
+    )
 
-    # User 1-N ResearchProject
-    research_projects = relationship("ResearchProject",back_populates="owner")
+    role: UserRole | None = None
 
-    # User N-N ResearchProject thông qua ResearchMember
-    research_memberships = relationship("ResearchMember",back_populates="user",cascade="all, delete-orphan")
+    is_active: bool | None = None
 
-    # User 1-N ResearchTask
-    assigned_tasks = relationship("ResearchTask",back_populates="assignee")
+
+# =========================
+# USER RESPONSE
+# =========================
+
+class UserResponse(BaseModel):
+    id: int
+    email: EmailStr
+    full_name: str
+    role: UserRole
+    is_active: bool
+    created_at: datetime
+
+    model_config = ConfigDict(
+        from_attributes=True
+    )
+
+
+# =========================
+# LOGIN
+# =========================
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+# =========================
+# TOKEN RESPONSE
+# =========================
+
+class TokenResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str
+
+
+# =========================
+# REFRESH TOKEN REQUEST
+# =========================
+
+class RefreshRequest(BaseModel):
+    refresh_token: str

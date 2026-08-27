@@ -1,55 +1,34 @@
 from datetime import datetime
+from enum import Enum
 
-from sqlalchemy import (
-    Column,
-    Integer,
-    ForeignKey,
-    DateTime,
-    Enum
-)
-
-from sqlalchemy.orm import relationship
-
-from app.db.database import Base
+from pydantic import BaseModel, ConfigDict
 
 
-class ResearchMember(Base):
-    __tablename__ = "research_members"
+class ResearchMemberRole(str, Enum):
+    OWNER = "OWNER"
+    MEMBER = "MEMBER"
 
-    project_id = Column(
-        Integer,
-        ForeignKey("research_projects.id"),
-        primary_key=True
-    )
 
-    user_id = Column(
-        Integer,
-        ForeignKey("users.id"),
-        primary_key=True
-    )
+# =========================
+# CREATE MEMBER
+# =========================
 
-    role = Column(
-        Enum(
-            "OWNER",
-            "MEMBER",
-            name="research_member_role"
-        ),
-        nullable=False,
-        default="MEMBER"
-    )
+class ResearchMemberCreate(BaseModel):
 
-    joined_at = Column(
-        DateTime,
-        default=datetime.now,
-        nullable=False
-    )
+    user_id: int
 
-    project = relationship(
-        "ResearchProject",
-        back_populates="members"
-    )
 
-    user = relationship(
-        "User",
-        back_populates="research_memberships"
+# =========================
+# RESPONSE
+# =========================
+
+class ResearchMemberResponse(BaseModel):
+
+    project_id: int
+    user_id: int
+    role: ResearchMemberRole
+    joined_at: datetime
+
+    model_config = ConfigDict(
+        from_attributes=True
     )

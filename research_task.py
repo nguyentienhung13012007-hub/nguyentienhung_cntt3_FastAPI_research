@@ -1,293 +1,111 @@
-from typing import Literal
+from datetime import datetime
+from enum import Enum
 
-from fastapi import (
-    APIRouter,
-    Depends,
-    HTTPException,
-    Query,
-    status
-)
-
-from sqlalchemy.orm import Session
-
-from app.db.database import get_db
-
-from app.models.user import User
-
-from app.schemas.research_task import (
-    ResearchTaskCreate,
-    ResearchTaskResponse,
-    ResearchTaskUpdate,
-    TaskPriority,
-    TaskStatus
-)
-
-from app.services import (
-    research_task_service,
-    research_project_service
-)
-
-from app.dependencies.auth import get_current_user
-
-
-router = APIRouter(
-    tags=["Research Tasks"]
-)
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # =====================================================
-# POST
-# /research-projects/{project_id}/research-tasks
+# TASK STATUS
+# =====================================================
+
+class TaskStatus(str, Enum):
+    TODO = "TODO"
+    IN_PROGRESS = "IN_PROGRESS"
+    DONE = "DONE"
+
+
+# =====================================================
+# TASK PRIORITY
+# =====================================================
+
+class TaskPriority(str, Enum):
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+
+
+# =====================================================
+# CREATE TASK
 #
-# OWNER + MEMBER tạo task
+# project_id KHÔNG để trong body
+# project_id lấy từ URL:
+# /research-projects/{project_id}/research-tasks
 # =====================================================
 
-@router.post(
-    "/research-projects/{project_id}/research-tasks",
-    response_model=ResearchTaskResponse,
-    status_code=status.HTTP_201_CREATED
-)
-def create_task(
-    project_id: int,
-    task_data: ResearchTaskCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
+class ResearchTaskCreate(BaseModel):
 
-    return research_task_service.create_research_task(
-        db=db,
-        project_id=project_id,
-        task_data=task_data,
-        current_user=current_user
+    title: str = Field(
+        ...,
+        min_length=1,
+        max_length=255
     )
 
+    description: str | None = None
 
-# =====================================================
-# GET
-# /research-projects/{project_id}/research-tasks
-#
-# OWNER + MEMBER xem danh sách
-#
-# Filter + Search + Pagination + Sort
-# =====================================================
-
-@router.get(
-    "/research-projects/{project_id}/research-tasks",
-    response_model=list[ResearchTaskResponse],
-    status_code=status.HTTP_200_OK
-)
-def get_research_tasks(
-    project_id: int,
-
-    # -------------------------------------------------
-    # FILTER
-    # -------------------------------------------------
-
-    status_filter: TaskStatus | None = Query(
-        default=None,
-        alias="status",
-        description="TODO / IN_PROGRESS / DONE"
-    ),
-
-    priority: TaskPriority | None = Query(
-        default=None,
-        description="LOW / MEDIUM / HIGH"
-    ),
-
-    assignee_id: int | None = Query(
+    assignee_id: int | None = Field(
         default=None,
         ge=1
-    ),
+    )
 
-    search: str | None = Query(
+    status: TaskStatus = TaskStatus.TODO
+
+    priority: TaskPriority = TaskPriority.MEDIUM
+
+    due_date: datetime | None = None
+
+
+# =====================================================
+# UPDATE TASK
+#
+# Chỉ update field được gửi
+# =====================================================
+
+class ResearchTaskUpdate(BaseModel):
+
+    title: str | None = Field(
         default=None,
-        min_length=1
-    ),
+        min_length=1,
+        max_length=255
+    )
 
-    # -------------------------------------------------
-    # PAGINATION
-    # -------------------------------------------------
+    description: str | None = None
 
-    page: int = Query(
-        default=1,
+    assignee_id: int | None = Field(
+        default=None,
         ge=1
-    ),
-
-    size: int = Query(
-        default=10,
-        ge=1,
-        le=100
-    ),
-
-    # -------------------------------------------------
-    # SORT
-    # -------------------------------------------------
-
-    sort_by: Literal[
-        "created_at",
-        "due_date"
-    ] = Query(
-        default="created_at"
-    ),
-
-    sort_order: Literal[
-        "asc",
-        "desc"
-    ] = Query(
-        default="desc"
-    ),
-
-    db: Session = Depends(get_db),
-
-    current_user: User = Depends(
-        get_current_user
-    )
-):
-
-    # =================================================
-    # 1. Kiểm tra project
-    # =================================================
-
-    project = research_project_service.get_project(
-        db,
-        project_id
     )
 
-    if project is None:
+    status: TaskStatus | None = None
 
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Research project not found"
-        )
+    priority: TaskPriority | None = None
 
-    # =================================================
-    # 2. OWNER + MEMBER
-    #
-    # OWNER cũng nằm trong ResearchMember
-    # role = OWNER
-    # =================================================
-
-    member = research_project_service.get_project_member(
-        db,
-        project_id,
-        current_user.id
-    )
-
-    if member is None:
-
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not a member of this project"
-        )
-
-    # =================================================
-    # 3. Lấy task
-    # =================================================
-
-    return research_task_service.get_tasks_by_project(
-        db=db,
-        project_id=project_id,
-        status=status_filter,
-        priority=priority,
-        assignee_id=assignee_id,
-        search=search,
-        page=page,
-        size=size,
-        sort_by=sort_by,
-        sort_order=sort_order
-    )
+    due_date: datetime | None = None
 
 
 # =====================================================
-# GET
-# /research-tasks/{task_id}
-#
-# OWNER / MEMBER / ASSIGNEE
+# RESPONSE
 # =====================================================
 
-@router.get(
-    "/research-tasks/{task_id}",
-    response_model=ResearchTaskResponse,
-    status_code=status.HTTP_200_OK
-)
-def get_research_task(
-    task_id: int,
+class ResearchTaskResponse(BaseModel):
 
-    db: Session = Depends(get_db),
+    id: int
 
-    current_user: User = Depends(
-        get_current_user
+    project_id: int
+
+    title: str
+
+    description: str | None
+
+    assignee_id: int | None
+
+    status: TaskStatus
+
+    priority: TaskPriority
+
+    due_date: datetime | None
+
+    created_at: datetime
+
+    model_config = ConfigDict(
+        from_attributes=True
     )
-):
-
-    return research_task_service.get_task_by_id(
-        db=db,
-        task_id=task_id,
-        current_user=current_user
-    )
-
-
-# =====================================================
-# PATCH
-# /research-tasks/{task_id}
-#
-# OWNER / MEMBER / ASSIGNEE
-# =====================================================
-
-@router.patch(
-    "/research-tasks/{task_id}",
-    response_model=ResearchTaskResponse,
-    status_code=status.HTTP_200_OK
-)
-def update_research_task(
-    task_id: int,
-
-    task_data: ResearchTaskUpdate,
-
-    db: Session = Depends(get_db),
-
-    current_user: User = Depends(
-        get_current_user
-    )
-):
-
-    return research_task_service.update_research_task(
-        db=db,
-        task_id=task_id,
-        task_data=task_data,
-        current_user=current_user
-    )
-
-
-# =====================================================
-# DELETE
-# /research-tasks/{task_id}
-#
-# CHỈ OWNER
-# =====================================================
-
-@router.delete(
-    "/research-tasks/{task_id}",
-    status_code=status.HTTP_200_OK
-)
-def delete_research_task(
-    task_id: int,
-
-    db: Session = Depends(get_db),
-
-    current_user: User = Depends(
-        get_current_user
-    )
-):
-
-    research_task_service.delete_research_task(
-        db=db,
-        task_id=task_id,
-        current_user=current_user
-    )
-
-    return {
-        "status_code": status.HTTP_200_OK,
-        "message": "Đã xóa nhiệm vụ nghiên cứu thành công",
-        "detail": None
-    }
